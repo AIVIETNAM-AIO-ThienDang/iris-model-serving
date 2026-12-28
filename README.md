@@ -1,12 +1,12 @@
 # Iris Classification API
 
-API phân loại hoa Iris dựa trên bốn số đo của đài hoa và cánh hoa. Mô hình Logistic Regression của scikit-learn dự đoán một trong ba loài `setosa`, `versicolor` hoặc `virginica`. FastAPI trả về nhãn dự đoán, xác suất từng lớp và thời gian suy luận.
+This FastAPI service predicts the species of an iris flower from four measurements. A scikit-learn logistic regression model classifies each sample as `setosa`, `versicolor`, or `virginica`. The API returns the predicted class, the probability of each species, and inference time.
 
-Dự án thực hành triển khai mô hình học máy với Docker, kiểm tra trạng thái dịch vụ và ghi log từng lần dự đoán.
+The project demonstrates how to package a model with Docker, check service readiness, and log predictions.
 
-## Chạy nhanh bằng Docker
+## Quick start with Docker
 
-Mở Terminal tại thư mục chứa `Dockerfile` và `main.py`. Đảm bảo Docker Engine đang chạy và cổng 8004 trên máy còn trống.
+Start Docker Engine and open a terminal in the directory containing `Dockerfile` and `main.py`. Make sure port 8004 is available.
 
 ```bash
 docker build -t iris-api:1.0 .
@@ -14,13 +14,13 @@ docker run -d --name iris-container -p 127.0.0.1:8004:8004 -v iris-logs:/app/log
 docker ps
 ```
 
-Docker chạy `train_model.py` khi build image để tạo `model.pkl` và `model_meta.json`. Khi container khởi động, FastAPI nạp mô hình vào bộ nhớ và dùng lại cho các request tiếp theo.
+During the image build, Docker runs `train_model.py` to generate `model.pkl` and `model_meta.json`. FastAPI loads the model into memory at startup and reuses it across requests.
 
-Mở [Readiness Check](http://localhost:8004/ready). Khi nhận được `"status": "ready"`, mở [Swagger UI](http://localhost:8004/docs) để thử dự đoán.
+Open the [readiness endpoint](http://localhost:8004/ready). Once it returns `"status": "ready"`, open [Swagger UI](http://localhost:8004/docs).
 
-## Thử một dự đoán
+## Make a prediction
 
-Trong Swagger UI, chọn **POST /predict → Try it out**, giữ `min_confidence = 0`, nhập JSON sau vào **Request body** rồi nhấn **Execute**. Các số đo tính theo cm và phải lớn hơn 0, tối đa 20.
+In Swagger UI, select **POST /predict → Try it out**. Leave `min_confidence` at its default value of `0`, paste the JSON below into **Request body**, and select **Execute**. Each measurement must be greater than 0 and at most 20 cm.
 
 ```json
 {
@@ -31,7 +31,7 @@ Trong Swagger UI, chọn **POST /predict → Try it out**, giữ `min_confidence
 }
 ```
 
-Ví dụ phản hồi HTTP 200 (số liệu minh họa)
+### Example response (HTTP 200)
 
 ```json
 {
@@ -48,50 +48,50 @@ Ví dụ phản hồi HTTP 200 (số liệu minh họa)
 }
 ```
 
-- `confidence` là xác suất lớn nhất mà mô hình gán cho một lớp. Giá trị này chỉ áp dụng cho mẫu vừa gửi.
-- `inference_time_ms` đo thời gian thực thi `IrisModel.predict()` bằng `time.perf_counter()`, chưa bao gồm thời gian truyền mạng và xử lý HTTP.
-- `min_confidence` là tham số trên URL, nhận giá trị từ 0 đến 1. Thử gửi lại mẫu trên với `POST /predict?min_confidence=1` để kiểm tra lỗi `LOW_CONFIDENCE` khi xác suất cao nhất dưới 1.
+- `confidence` is the highest class probability for this sample.
+- `inference_time_ms` measures the time spent in `IrisModel.predict()` using `time.perf_counter()`. It excludes network latency and HTTP processing. Actual timings vary.
+- `min_confidence` is a query parameter between 0 and 1. To test the threshold, send the same sample to `POST /predict?min_confidence=1`. If the highest probability is below 1, the API returns `LOW_CONFIDENCE`.
 
-## Các endpoint
+## API endpoints
 
-| Phương thức | Đường dẫn | Chức năng |
+| Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Kiểm tra API có phản hồi hay không |
-| GET | `/ready` | Kiểm tra mô hình và danh sách tên lớp đã được nạp |
-| POST | `/predict` | Dự đoán loài hoa cho một mẫu |
-| GET | `/models/{model_id}` | Xem thuật toán, bộ dữ liệu và các lớp, ví dụ [iris-logreg](http://localhost:8004/models/iris-logreg) |
-| GET | `/debug/boom` | Chủ động tạo lỗi 500 để kiểm tra xử lý ngoại lệ khi phát triển |
+| GET | `/health` | Check whether the API responds |
+| GET | `/ready` | Check whether the model and class labels are loaded |
+| POST | `/predict` | Predict the species of one flower |
+| GET | `/models/{model_id}` | View the algorithm, dataset, and classes for a model such as [iris-logreg](http://localhost:8004/models/iris-logreg) |
+| GET | `/debug/boom` | Trigger a 500 error to test exception handling during development |
 
-### Xử lý lỗi
+### Error responses
 
-| HTTP | Mã lỗi | Nguyên nhân |
+| HTTP status | Error code | Cause |
 |---|---|---|
-| 400 | `LOW_CONFIDENCE` | Xác suất cao nhất dưới ngưỡng yêu cầu |
-| 404 | `MODEL_NOT_FOUND` | Không tìm thấy ID mô hình |
-| 422 | `VALIDATION_ERROR` | Dữ liệu đầu vào hoặc tham số truy vấn không hợp lệ |
-| 500 | `INTERNAL_ERROR` | Lỗi nội bộ khi xử lý request |
+| 400 | `LOW_CONFIDENCE` | The highest class probability is below the requested threshold |
+| 404 | `MODEL_NOT_FOUND` | The model ID is unknown |
+| 422 | `VALIDATION_ERROR` | The request body or query parameter is invalid |
+| 500 | `INTERNAL_ERROR` | An unexpected error occurred while processing the request |
 
-Riêng `/ready` trả về HTTP 503 với `status` là `not_ready` nếu ứng dụng đang chạy nhưng mô hình hoặc danh sách tên lớp chưa sẵn sàng. Nếu nạp mô hình thất bại ngay lúc khởi động, ứng dụng có thể dừng trước khi nhận request.
+If the API is running but the model or class labels are unavailable, `/ready` returns HTTP 503 with `"status": "not_ready"`. If model loading fails during startup, the application may exit before it can accept requests.
 
-## Theo dõi và quản lý container
+## Monitor and manage the container
 
-Docker định kỳ gọi `/ready`. Xem trạng thái bằng `docker ps` và theo dõi log bằng lệnh sau.
+Docker periodically checks `/ready`. Run `docker ps` to check container health and use the following command to follow the logs.
 
 ```bash
 docker logs -f iris-container
 ```
 
-Nhấn **Ctrl + C** để thoát chế độ xem log. Container vẫn hoạt động. Mỗi dự đoán thành công ghi nhãn, độ tin cậy và thời gian suy luận. Dự đoán dưới ngưỡng tạo cảnh báo `WARNING`. Volume `iris-logs` lưu file log tại `/app/logs/app.log` trong container.
+Press **Ctrl + C** to stop following the logs. The container keeps running. Each successful prediction logs the predicted label, confidence, and inference time. Predictions below the threshold generate a `WARNING`. The `iris-logs` volume preserves the log file at `/app/logs/app.log` across container replacements.
 
-| Thao tác | Lệnh |
+| Task | Command |
 |---|---|
-| Dừng sau khi sử dụng | `docker stop iris-container` |
-| Chạy lại container đã dừng | `docker start iris-container` |
-| Đọc file log khi container đang chạy | `docker exec iris-container cat /app/logs/app.log` |
+| Stop the container | `docker stop iris-container` |
+| Start the existing container | `docker start iris-container` |
+| Read the log file while the container is running | `docker exec iris-container cat /app/logs/app.log` |
 
-## Chạy trực tiếp bằng Python
+## Run locally with Python
 
-Có thể dùng Python 3.11 để chạy dự án trên máy. Nếu container đang chiếm cổng 8004, dừng container trước. Từ thư mục chứa `main.py`, chạy các lệnh sau trong PowerShell trên Windows.
+Use Python 3.11. If the Docker container is using port 8004, stop it first. Open PowerShell in the directory containing `main.py` and run the following commands on Windows.
 
 ```powershell
 python -m venv .venv
@@ -101,17 +101,17 @@ python train_model.py
 python main.py
 ```
 
-Trên Linux hoặc macOS, tạo môi trường bằng `python3 -m venv .venv` và kích hoạt bằng `source .venv/bin/activate`, sau đó chạy ba lệnh cuối. Sau lần huấn luyện đầu tiên, có thể dùng lại hai file mô hình bằng cách chạy `python main.py`.
+On Linux or macOS, create the environment with `python3 -m venv .venv`, activate it with `source .venv/bin/activate`, then run the last three commands above. After the first training run, start the API with `python main.py` to reuse the saved model and metadata.
 
-## Tổ chức mã nguồn
+## Project structure
 
-| Thành phần | Trách nhiệm |
+| Component | Responsibility |
 |---|---|
-| `train_model.py` | Huấn luyện Logistic Regression trên bộ dữ liệu Iris và lưu mô hình cùng metadata |
-| `main.py` | Khởi tạo FastAPI, quản lý vòng đời mô hình và xử lý ngoại lệ |
-| `routers/prediction.py` | Định tuyến request và trả về mã HTTP |
-| `schemas/prediction.py` | Kiểm tra dữ liệu đầu vào và định nghĩa phản hồi bằng Pydantic |
-| `services/prediction_service.py` | Đo thời gian, kiểm tra ngưỡng tin cậy và ghi log dự đoán |
-| `services/errors.py` | Định nghĩa ngoại lệ nghiệp vụ |
-| `models/iris_model.py` | Nạp mô hình, dự đoán và giải phóng tài nguyên |
-| `core/logger.py` | Cấu hình log trên Terminal và luân chuyển file log |
+| `train_model.py` | Trains logistic regression on the Iris dataset and saves the model and metadata |
+| `main.py` | Initializes FastAPI, manages the model lifecycle, and handles exceptions |
+| `routers/prediction.py` | Routes requests and sets HTTP status codes |
+| `schemas/prediction.py` | Validates inputs and defines response schemas with Pydantic |
+| `services/prediction_service.py` | Measures inference time, applies the confidence threshold, and logs predictions |
+| `services/errors.py` | Defines application-specific exceptions |
+| `models/iris_model.py` | Loads the model, runs inference, and releases resources |
+| `core/logger.py` | Configures console logging and log file rotation |
